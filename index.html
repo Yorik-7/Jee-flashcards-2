@@ -470,14 +470,7 @@
 
         <div>
           <textarea id="inputJsonArea" rows="11" oninput="validateJsonInput()"
-            placeholder='[
-  {
-    "front": "Equation of chord with midpoint $(x_1, y_1)$",
-    "back": "$$T = S_1$$",
-    "explanation": "Works for circles, parabolas, ellipses, and hyperbolas.",
-    "condition": "Point $(x_1, y_1)$ must lie strictly inside the curve."
-  }
-]'
+            placeholder='[{"front": "Formula prompt", "back": "$$T = S_1$$"}]'
             class="w-full p-3.5 rounded-xl bg-[#0b0c0f] border border-[#272c38] font-mono-code text-xs text-[#e2e6ef] placeholder-[#4e5566] focus:outline-none focus:border-amber-500/60 leading-relaxed"></textarea>
         </div>
 
@@ -589,46 +582,47 @@
   </div>
 
   <script>
-    const FORMAT_MD_CONTENT = `# JEE Cards — Flashcard JSON Schema (\`format.md\`)
-
-Use this JSON specification to generate or import flashcards into **JEE Cards**.
-
-## 1. Deck Wrapper Structure
-You can paste either a plain JSON array of cards \`[ ... ]\` or a full deck wrapper object:
-
-\`\`\`json
-{
-  "title": "Deck Name (e.g., Indefinite Integration)",
-  "group": "Subject Group (e.g., Mathematics)",
-  "subgroup": "Chapter Subgroup (e.g., Calculus)",
-  "cards": [
-    {
-      "front": "Question or formula prompt (supports $LaTeX$)",
-      "back": "Core formula or answer (supports $$LaTeX$$)",
-      "explanation": "Simple intuitive explanation of why it works",
-      "hint": "Optional clue shown on the front before flipping",
-      "condition": "Domain limits, sign conventions, or JEE edge-case traps",
-      "subgroup": "Optional card-level subtopic for sorting",
-      "tags": ["JEE Main", "Formula"]
-    }
-  ]
-}
-\`\`\`
-
-## 2. Field Reference
-- **\`front\`** *(string, required)*: Prompt shown on the front of the card.
-- **\`back\`** *(string, required)*: Answer/formula shown on the back of the card.
-- **\`explanation\`** *(string, optional)*: Simple step-by-step intuition or derivation tip.
-- **\`hint\`** *(string, optional)*: Clues revealed when pressing the Hint key.
-- **\`condition\`** *(string, optional)*: Boundary conditions, domain restrictions, or common JEE traps.
-- **\`subgroup\`** *(string, optional)*: Subtopic tag used when sorting cards by subgroup.
-- **\`tags\`** *(string[], optional)*: Array of short tags.
-
-## 3. LaTeX Escaping Rule in JSON
-Inside JSON strings, every LaTeX backslash \`\\` must be double-escaped as \`\\\`:
-- Inline math: \`"$\\sin^{-1}(x) + \\cos^{-1}(x) = \\frac{\\pi}{2}$"\`
-- Display math: \`"$$\\int \\frac{dx}{x^2 + a^2} = \\frac{1}{a}\\tan^{-1}\\left(\\frac{x}{a}\\right) + C$$"\`
-`;
+    const FORMAT_MD_CONTENT = [
+      "# JEE Cards — Flashcard JSON Schema (`format.md`)",
+      "",
+      "Use this JSON specification to generate or import flashcards into **JEE Cards**.",
+      "",
+      "## 1. Deck Wrapper Structure",
+      "You can paste either a plain JSON array of cards `[ ... ]` or a full deck wrapper object:",
+      "",
+      "```json",
+      "{",
+      "  \"title\": \"Deck Name (e.g., Indefinite Integration)\",",
+      "  \"group\": \"Subject Group (e.g., Mathematics)\",",
+      "  \"subgroup\": \"Chapter Subgroup (e.g., Calculus)\",",
+      "  \"cards\": [",
+      "    {",
+      "      \"front\": \"Question or formula prompt (supports $LaTeX$)\",",
+      "      \"back\": \"Core formula or answer (supports $$LaTeX$$)\",",
+      "      \"explanation\": \"Simple intuitive explanation of why it works\",",
+      "      \"hint\": \"Optional clue shown on the front before flipping\",",
+      "      \"condition\": \"Domain limits, sign conventions, or JEE edge-case traps\",",
+      "      \"subgroup\": \"Optional card-level subtopic for sorting\",",
+      "      \"tags\": [\"JEE Main\", \"Formula\"]",
+      "    }",
+      "  ]",
+      "}",
+      "```",
+      "",
+      "## 2. Field Reference",
+      "- **`front`** *(string, required)*: Prompt shown on the front of the card.",
+      "- **`back`** *(string, required)*: Answer/formula shown on the back of the card.",
+      "- **`explanation`** *(string, optional)*: Simple step-by-step intuition or derivation tip.",
+      "- **`hint`** *(string, optional)*: Clues revealed when pressing the Hint key.",
+      "- **`condition`** *(string, optional)*: Boundary conditions, domain restrictions, or common JEE traps.",
+      "- **`subgroup`** *(string, optional)*: Subtopic tag used when sorting cards by subgroup.",
+      "- **`tags`** *(string[], optional)*: Array of short tags.",
+      "",
+      "## 3. LaTeX Escaping Rule in JSON",
+      "Inside JSON strings, every LaTeX backslash `\\` must be double-escaped as `\\\\`:",
+      "- Inline math: `\"$\\\\sin^{-1}(x) + \\\\cos^{-1}(x) = \\\\frac{\\\\pi}{2}$\"`",
+      "- Display math: `\"$$\\\\int \\\\frac{dx}{x^2 + a^2} = \\\\frac{1}{a}\\\\tan^{-1}\\\\left(\\\\frac{x}{a}\\\\right) + C$$\"`"
+    ].join("\n");
 
     const STARTER_DECKS = [
       {
@@ -642,7 +636,7 @@ Inside JSON strings, every LaTeX backslash \`\\` must be double-escaped as \`\\\
             id: "c1",
             front: "Equation of the chord of a circle or conic whose midpoint is $(x_1, y_1)$",
             back: "$$T = S_1$$",
-            explanation: "Replace $x^2 \to xx_1$, $y^2 \to yy_1$, $2x \to x + x_1$ on the left ($T$), and plug $(x_1, y_1)$ directly into the curve equation on the right ($S_1$).",
+            explanation: "Replace $x^2 \\to xx_1$, $y^2 \\to yy_1$, $2x \\to x + x_1$ on the left ($T$), and plug $(x_1, y_1)$ directly into the curve equation on the right ($S_1$).",
             hint: "Valid for circles, parabolas, ellipses, and hyperbolas alike.",
             condition: "The midpoint $(x_1, y_1)$ must lie strictly inside the curve ($S_1 < 0$).",
             subgroup: "Conic Shortcuts",
@@ -652,7 +646,7 @@ Inside JSON strings, every LaTeX backslash \`\\` must be double-escaped as \`\\\
           {
             id: "c2",
             front: "Length of the tangent drawn from an external point $P(x_1, y_1)$ to a circle $S = 0$",
-            back: "$$L = \sqrt{S_1}$$",
+            back: "$$L = \\sqrt{S_1}$$",
             explanation: "Substitute $(x_1, y_1)$ into the circle equation $x^2 + y^2 + 2gx + 2fy + c$ and take its square root.",
             hint: "Check the leading coefficients before plugging in!",
             condition: "Coefficients of $x^2$ and $y^2$ MUST be normalized to $1$ first.",
@@ -663,10 +657,10 @@ Inside JSON strings, every LaTeX backslash \`\\` must be double-escaped as \`\\\
           {
             id: "c3",
             front: "Length of Direct Common Tangent (DCT) and Transverse Common Tangent (TCT) between two circles",
-            back: "$$L_{\text{DCT}} = \sqrt{d^2 - (r_1 - r_2)^2}, \qquad L_{\text{TCT}} = \sqrt{d^2 - (r_1 + r_2)^2}$$",
+            back: "$$L_{\\text{DCT}} = \\sqrt{d^2 - (r_1 - r_2)^2}, \\qquad L_{\\text{TCT}} = \\sqrt{d^2 - (r_1 + r_2)^2}$$",
             explanation: "Shift the tangent parallel to join the centres and form a right triangle with hypotenuse $d$ (distance between centres).",
             hint: "DCT uses difference of radii; TCT uses sum of radii.",
-            condition: "TCT exists as a real tangent only when $d \ge r_1 + r_2$.",
+            condition: "TCT exists as a real tangent only when $d \\ge r_1 + r_2$.",
             subgroup: "Circles",
             tags: ["Circles", "Common Tangents"],
             starred: false
@@ -865,8 +859,8 @@ Inside JSON strings, every LaTeX backslash \`\\` must be double-escaped as \`\\\
           delimiters: [
             { left: "$$", right: "$$", display: true },
             { left: "$", right: "$", display: false },
-            { left: "\(", right: "\)", display: false },
-            { left: "\[", right: "\]", display: true }
+            { left: "\\(", right: "\\)", display: false },
+            { left: "\\[", right: "\\]", display: true }
           ],
           throwOnError: false
         });
@@ -1158,8 +1152,7 @@ Inside JSON strings, every LaTeX backslash \`\\` must be double-escaped as \`\\\
       ).join("");
 
       const frontEl = document.getElementById("cardFrontText");
-      frontEl.innerHTML = escapeHtml(card.front).replace(/
-/g, "<br>");
+      frontEl.innerHTML = escapeHtml(card.front).replace(/\r?\n/g, "<br>");
       renderMathIn(frontEl);
 
       const hintBox = document.getElementById("cardHintBox");
@@ -1175,16 +1168,14 @@ Inside JSON strings, every LaTeX backslash \`\\` must be double-escaped as \`\\\
       }
 
       const backEl = document.getElementById("cardBackText");
-      backEl.innerHTML = escapeHtml(card.back).replace(/
-/g, "<br>");
+      backEl.innerHTML = escapeHtml(card.back).replace(/\r?\n/g, "<br>");
       renderMathIn(backEl);
 
       const expBox = document.getElementById("cardExplanationBox");
       const expText = document.getElementById("cardExplanationText");
       if (card.explanation) {
         expBox.classList.remove("hidden");
-        expText.innerHTML = escapeHtml(card.explanation).replace(/
-/g, "<br>");
+        expText.innerHTML = escapeHtml(card.explanation).replace(/\r?\n/g, "<br>");
         renderMathIn(expText);
       } else {
         expBox.classList.add("hidden");
@@ -1194,8 +1185,7 @@ Inside JSON strings, every LaTeX backslash \`\\` must be double-escaped as \`\\\
       const condText = document.getElementById("cardConditionText");
       if (card.condition) {
         condBox.classList.remove("hidden");
-        condText.innerHTML = escapeHtml(card.condition).replace(/
-/g, "<br>");
+        condText.innerHTML = escapeHtml(card.condition).replace(/\r?\n/g, "<br>");
         renderMathIn(condText);
       } else {
         condBox.classList.add("hidden");
@@ -1324,10 +1314,10 @@ Inside JSON strings, every LaTeX backslash \`\\` must be double-escaped as \`\\\
         cards: [
           {
             front: "Magnetic field inside a long straight solenoid with $n$ turns per unit length",
-            back: "$$B = \mu_0 n I$$",
+            back: "$$B = \\mu_0 n I$$",
             explanation: "Derived using Ampere's Circuital Law around a rectangular loop straddling the solenoid wall.",
             hint: "At the very ends of a long solenoid, the field drops to half.",
-            condition: "Valid well inside the solenoid away from the edges ($B_{\text{end}} = \frac{1}{2}\mu_0 n I$).",
+            condition: "Valid well inside the solenoid away from the edges ($B_{\\text{end}} = \\frac{1}{2}\\mu_0 n I$).",
             subgroup: "Ampere's Law",
             tags: ["JEE Main", "Magnetism"]
           }
