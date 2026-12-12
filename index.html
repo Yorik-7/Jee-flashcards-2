@@ -156,8 +156,8 @@
       </div>
 
       <div class="flex rounded-lg bg-[#0e1014] p-1 border border-[#232731] mb-5">
-        <button id="tabSignIn" onclick="switchAuthTab('signin')" class="flex-1 py-1.5 text-xs font-medium rounded-md bg-[#1d2028] text-white transition">Sign In</button>
-        <button id="tabSignUp" onclick="switchAuthTab('signup')" class="flex-1 py-1.5 text-xs font-medium rounded-md text-[#8d95a5] hover:text-white transition">Create Account</button>
+        <button id="tabSignIn" type="button" onclick="switchAuthTab('signin')" class="flex-1 py-1.5 text-xs font-medium rounded-md bg-[#1d2028] text-white transition cursor-pointer">Sign In</button>
+        <button id="tabSignUp" type="button" onclick="switchAuthTab('signup')" class="flex-1 py-1.5 text-xs font-medium rounded-md text-[#8d95a5] hover:text-white transition cursor-pointer">Create Account</button>
       </div>
 
       <form id="authForm" onsubmit="handleAuthSubmit(event)" class="space-y-4">
@@ -172,7 +172,7 @@
             class="w-full px-3.5 py-2.5 rounded-xl bg-[#0e1014] border border-[#282d38] text-sm text-white placeholder-[#565e70] focus:outline-none focus:border-amber-500/60 transition" />
         </div>
 
-        <div id="authError" class="hidden text-xs text-rose-400 bg-rose-500/10 border border-rose-500/25 rounded-lg px-3 py-2"></div>
+        <div id="authError" class="hidden text-xs text-rose-400 bg-rose-500/10 border border-rose-500/25 rounded-lg px-3 py-2 leading-relaxed"></div>
 
         <button id="authSubmitBtn" type="submit"
           class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0c0d10] font-semibold text-sm transition cursor-pointer">
@@ -181,7 +181,7 @@
       </form>
 
       <div class="mt-4 pt-4 border-t border-[#222630] flex items-center justify-between text-xs text-[#7b8394]">
-        <span>Want to test without login?</span>
+        <span>Want instant offline access?</span>
         <button type="button" onclick="enterLocalMode()" class="text-amber-400 hover:text-amber-300 font-medium underline underline-offset-2 cursor-pointer">
           Continue in Local Mode
         </button>
@@ -805,11 +805,11 @@ Inside JSON strings, every LaTeX backslash \`\\` must be double-escaped as \`\\\
       state.authTab = tab;
       document.getElementById("authError").classList.add("hidden");
       document.getElementById("tabSignIn").className = tab === "signin"
-        ? "flex-1 py-1.5 text-xs font-medium rounded-md bg-[#1d2028] text-white transition"
-        : "flex-1 py-1.5 text-xs font-medium rounded-md text-[#8d95a5] hover:text-white transition";
+        ? "flex-1 py-1.5 text-xs font-medium rounded-md bg-[#1d2028] text-white transition cursor-pointer"
+        : "flex-1 py-1.5 text-xs font-medium rounded-md text-[#8d95a5] hover:text-white transition cursor-pointer";
       document.getElementById("tabSignUp").className = tab === "signup"
-        ? "flex-1 py-1.5 text-xs font-medium rounded-md bg-[#1d2028] text-white transition"
-        : "flex-1 py-1.5 text-xs font-medium rounded-md text-[#8d95a5] hover:text-white transition";
+        ? "flex-1 py-1.5 text-xs font-medium rounded-md bg-[#1d2028] text-white transition cursor-pointer"
+        : "flex-1 py-1.5 text-xs font-medium rounded-md text-[#8d95a5] hover:text-white transition cursor-pointer";
       document.getElementById("authSubmitBtn").textContent = tab === "signin" ? "Sign In to Workspace" : "Create Account";
     }
 
@@ -1587,16 +1587,64 @@ Inside JSON strings, every LaTeX backslash \`\\` must be double-escaped as \`\\\
       return `${cleaned.replace(/[^a-z0-9._-]/g, "_")}@jeecards.local`;
     }
 
+    function withTimeout(promise, ms = 12000) {
+      return Promise.race([
+        promise,
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("FIREBASE_TIMEOUT")), ms)
+        )
+      ]);
+    }
+
     window.__fbSaveDeck = async (uid, deck) => {
-      await setDoc(doc(db, "users", uid, "decks", deck.id), deck);
+      await withTimeout(setDoc(doc(db, "users", uid, "decks", deck.id), deck), 8000);
     };
 
     window.__fbDeleteDeck = async (uid, deckId) => {
-      await deleteDoc(doc(db, "users", uid, "decks", deckId));
+      await withTimeout(deleteDoc(doc(db, "users", uid, "decks", deckId)), 8000);
     };
+
+    async function enterWorkspaceForUser(user) {
+      state.isLocalMode = false;
+      state.user = user;
+      const displayLabel = user.email?.endsWith("@jeecards.local")
+        ? user.email.replace("@jeecards.local", "")
+        : (user.email || "user");
+
+      document.getElementById("userDisplayLabel").textContent = displayLabel;
+      document.getElementById("syncBadge").innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Syncing...';
+      document.getElementById("syncBadge").className = "text-[11px] text-amber-400/90 flex items-center gap-1";
+      document.getElementById("authScreen").classList.add("hidden");
+      document.getElementById("appShell").classList.remove("hidden");
+
+      state.decks = loadLocalDecks();
+      selectScope({ type: "all" });
+
+      try {
+        const snap = await withTimeout(getDocs(collection(db, "users", user.uid, "decks")), 6000);
+        const loaded = [];
+        snap.forEach(d => loaded.push(d.data()));
+        if (loaded.length > 0) {
+          state.decks = loaded;
+          persistLocalDecks();
+          selectScope({ type: "all" });
+        } else {
+          for (const d of state.decks) {
+            await withTimeout(setDoc(doc(db, "users", user.uid, "decks", d.id), d), 5000);
+          }
+        }
+        document.getElementById("syncBadge").innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Cloud Synced';
+        document.getElementById("syncBadge").className = "text-[11px] text-emerald-400/90 flex items-center gap-1";
+      } catch (err) {
+        console.warn("Firestore sync deferred/offline:", err);
+        document.getElementById("syncBadge").innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Local Cache';
+        document.getElementById("syncBadge").className = "text-[11px] text-amber-400/90 flex items-center gap-1";
+      }
+    }
 
     window.handleAuthSubmit = async (e) => {
       e.preventDefault();
+      document.getElementById("authError").classList.add("hidden");
       const rawUser = document.getElementById("authUsername").value.trim();
       const pass = document.getElementById("authPassword").value;
       const email = toAuthEmail(rawUser);
@@ -1605,19 +1653,31 @@ Inside JSON strings, every LaTeX backslash \`\\` must be double-escaped as \`\\\
       btn.textContent = "Connecting...";
 
       try {
+        let cred;
         if (state.authTab === "signup") {
-          await createUserWithEmailAndPassword(auth, email, pass);
+          cred = await withTimeout(createUserWithEmailAndPassword(auth, email, pass), 12000);
         } else {
-          await signInWithEmailAndPassword(auth, email, pass);
+          cred = await withTimeout(signInWithEmailAndPassword(auth, email, pass), 12000);
+        }
+        if (cred?.user) {
+          await enterWorkspaceForUser(cred.user);
         }
       } catch (err) {
         let friendly = err.message || "Authentication failed.";
-        if (err.code === "auth/operation-not-allowed") {
-          friendly = "Enable Email/Password sign-in in Firebase Console, or click 'Continue in Local Mode' below.";
+        if (err.message === "FIREBASE_TIMEOUT") {
+          friendly = "Connection timed out. Make sure Email/Password sign-in is enabled in Firebase Console and this domain is added under Authorized Domains — or click 'Continue in Local Mode' below.";
+        } else if (err.code === "auth/operation-not-allowed") {
+          friendly = "Email/Password sign-in is disabled in Firebase Console. Enable it under Authentication → Sign-in method, or use 'Continue in Local Mode' below.";
+        } else if (err.code === "auth/unauthorized-domain") {
+          friendly = `This domain (${window.location.hostname}) is not authorized in Firebase Console → Authentication → Settings → Authorized domains.`;
         } else if (err.code === "auth/invalid-credential" || err.code === "auth/wrong-password" || err.code === "auth/user-not-found") {
-          friendly = "Invalid username/email or password. Switch to 'Create Account' if this is a new user.";
+          friendly = "Invalid username/email or password. Switch to 'Create Account' if you haven't registered yet.";
         } else if (err.code === "auth/email-already-in-use") {
-          friendly = "That username/email already exists. Switch to 'Sign In'.";
+          friendly = "That username/email is already registered. Switch to 'Sign In'.";
+        } else if (err.code === "auth/weak-password") {
+          friendly = "Password must be at least 6 characters.";
+        } else if (err.code === "auth/network-request-failed") {
+          friendly = "Network request blocked or offline. Check your connection or use 'Continue in Local Mode'.";
         }
         showAuthError(friendly);
       } finally {
@@ -1645,37 +1705,9 @@ Inside JSON strings, every LaTeX backslash \`\\` must be double-escaped as \`\\\
         }
         return;
       }
-
-      state.isLocalMode = false;
-      state.user = user;
-      const displayLabel = user.email?.endsWith("@jeecards.local")
-        ? user.email.replace("@jeecards.local", "")
-        : (user.email || "user");
-
-      document.getElementById("userDisplayLabel").textContent = displayLabel;
-      document.getElementById("syncBadge").innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Cloud Synced';
-      document.getElementById("syncBadge").className = "text-[11px] text-emerald-400/90 flex items-center gap-1";
-      document.getElementById("authScreen").classList.add("hidden");
-      document.getElementById("appShell").classList.remove("hidden");
-
-      try {
-        const snap = await getDocs(collection(db, "users", user.uid, "decks"));
-        const loaded = [];
-        snap.forEach(d => loaded.push(d.data()));
-        if (loaded.length > 0) {
-          state.decks = loaded;
-        } else {
-          state.decks = JSON.parse(JSON.stringify(STARTER_DECKS));
-          for (const d of state.decks) {
-            await setDoc(doc(db, "users", user.uid, "decks", d.id), d);
-          }
-        }
-        persistLocalDecks();
-      } catch (err) {
-        state.decks = loadLocalDecks();
+      if (state.user?.uid !== user.uid) {
+        await enterWorkspaceForUser(user);
       }
-
-      selectScope({ type: "all" });
     });
   </script>
 </body>
