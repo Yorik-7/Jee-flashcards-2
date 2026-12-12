@@ -1,0 +1,1682 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JEE Cards — Tactile Flashcard Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #0c0d10;
+      --bg-surface: #14161b;
+      --bg-elevated: #1b1e25;
+      --border-subtle: #262a34;
+      --border-strong: #343946;
+      --text-primary: #eceef2;
+      --text-secondary: #98a0b0;
+      --text-muted: #646c7d;
+      --accent-amber: #d99b38;
+      --accent-amber-soft: rgba(217, 155, 56, 0.14);
+      --accent-teal: #2ea89b;
+      --accent-danger: #d9534f;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #2b303c; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3b4252; }
+
+    /* Card 3D Flip */
+    .perspective-stage {
+      perspective: 1600px;
+    }
+    .flashcard-inner {
+      position: relative;
+      width: 100%;
+      min-height: 360px;
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-style: preserve-3d;
+    }
+    .flashcard-inner.is-flipped {
+      transform: rotateY(180deg);
+    }
+    .flashcard-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .flashcard-back {
+      transform: rotateY(180deg);
+      background: #15181e;
+      border-color: #2f3542;
+    }
+
+    /* Slide transitions */
+    @keyframes slideInRight {
+      from { opacity: 0; transform: translateX(22px) scale(0.99); }
+      to { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    @keyframes slideInLeft {
+      from { opacity: 0; transform: translateX(-22px) scale(0.99); }
+      to { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    .anim-next { animation: slideInRight 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+    .anim-prev { animation: slideInLeft 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+
+    /* KaTeX Safe Overflow & Wrap */
+    .card-scroll-body {
+      overflow-y: auto;
+      overflow-x: hidden;
+      overflow-wrap: break-word;
+      word-wrap: break-word;
+    }
+    .katex-display {
+      overflow-x: auto;
+      overflow-y: hidden;
+      max-width: 100%;
+      padding: 0.35rem 0.25rem;
+      margin: 0.55rem 0;
+    }
+    .katex {
+      font-size: 1.08em;
+      max-width: 100%;
+    }
+
+    /* Keycap styling */
+    .kbd-cap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 24px;
+      height: 22px;
+      padding: 0 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      color: #d6dbe5;
+      background: #222630;
+      border: 1px solid #383e4d;
+      border-bottom-width: 2px;
+      border-radius: 5px;
+      text-transform: uppercase;
+    }
+
+    .sidebar-deck-item:hover .deck-delete-btn,
+    .deck-delete-btn.confirming {
+      opacity: 1;
+    }
+    @media (hover: none) {
+      .deck-delete-btn { opacity: 0.85; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-amber-500/20 selection:text-amber-200">
+
+  <!-- AUTH OVERLAY -->
+  <div id="authScreen" class="fixed inset-0 z-50 flex items-center justify-center bg-[#0a0b0e] p-4">
+    <div class="w-full max-w-md rounded-2xl bg-[#14161b] border border-[#262a34] p-7 shadow-2xl">
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 font-mono-code font-bold text-lg">
+          JC
+        </div>
+        <div>
+          <h1 class="text-lg font-semibold tracking-tight text-white">JEE Cards</h1>
+          <p class="text-xs text-[#8d95a5]">Minimal dark-mode recall studio &bull; Cloud synced</p>
+        </div>
+      </div>
+
+      <div class="flex rounded-lg bg-[#0e1014] p-1 border border-[#232731] mb-5">
+        <button id="tabSignIn" onclick="switchAuthTab('signin')" class="flex-1 py-1.5 text-xs font-medium rounded-md bg-[#1d2028] text-white transition">Sign In</button>
+        <button id="tabSignUp" onclick="switchAuthTab('signup')" class="flex-1 py-1.5 text-xs font-medium rounded-md text-[#8d95a5] hover:text-white transition">Create Account</button>
+      </div>
+
+      <form id="authForm" onsubmit="handleAuthSubmit(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-[#98a0b0] mb-1.5">Username or Email</label>
+          <input id="authUsername" type="text" maxlength="100" required placeholder="e.g. yorik or yorik@gmail.com"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-[#0e1014] border border-[#282d38] text-sm text-white placeholder-[#565e70] focus:outline-none focus:border-amber-500/60 transition" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-[#98a0b0] mb-1.5">Password</label>
+          <input id="authPassword" type="password" minlength="6" required placeholder="At least 6 characters"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-[#0e1014] border border-[#282d38] text-sm text-white placeholder-[#565e70] focus:outline-none focus:border-amber-500/60 transition" />
+        </div>
+
+        <div id="authError" class="hidden text-xs text-rose-400 bg-rose-500/10 border border-rose-500/25 rounded-lg px-3 py-2"></div>
+
+        <button id="authSubmitBtn" type="submit"
+          class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0c0d10] font-semibold text-sm transition cursor-pointer">
+          Sign In to Workspace
+        </button>
+      </form>
+
+      <div class="mt-4 pt-4 border-t border-[#222630] flex items-center justify-between text-xs text-[#7b8394]">
+        <span>Want to test without login?</span>
+        <button type="button" onclick="enterLocalMode()" class="text-amber-400 hover:text-amber-300 font-medium underline underline-offset-2 cursor-pointer">
+          Continue in Local Mode
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APP SHELL -->
+  <div id="appShell" class="hidden flex-1 flex h-screen overflow-hidden">
+
+    <!-- SIDEBAR -->
+    <aside id="sidebar" class="w-72 bg-[#111318] border-r border-[#222630] flex flex-col shrink-0 transition-all duration-200">
+      <div class="p-4 border-b border-[#222630] flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 font-mono-code font-bold text-sm">
+            JC
+          </div>
+          <div>
+            <div class="text-sm font-semibold text-white leading-tight">JEE Cards</div>
+            <div id="syncBadge" class="text-[11px] text-emerald-400/90 flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Cloud Synced
+            </div>
+          </div>
+        </div>
+        <button onclick="openAddModal()" title="Import JSON Deck"
+          class="w-8 h-8 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#0c0d10] flex items-center justify-center font-bold text-lg transition cursor-pointer shadow-sm">
+          +
+        </button>
+      </div>
+
+      <!-- Search & Sort Decks -->
+      <div class="p-3 border-b border-[#1e222b] space-y-2">
+        <input id="deckSearchInput" type="text" oninput="renderSidebar()" placeholder="Filter groups or decks..."
+          class="w-full px-3 py-1.5 rounded-lg bg-[#0c0d10] border border-[#242834] text-xs text-white placeholder-[#5b6375] focus:outline-none focus:border-amber-500/50" />
+        <div class="flex items-center justify-between text-[11px] text-[#7e8696] px-0.5">
+          <span>LIBRARY TREE</span>
+          <button onclick="cycleDeckSort()" id="deckSortBtn" class="hover:text-amber-400 transition cursor-pointer">
+            Sort: Group
+          </button>
+        </div>
+      </div>
+
+      <!-- Group / Subgroup Tree -->
+      <div id="sidebarTree" class="flex-1 overflow-y-auto p-2.5 space-y-2"></div>
+
+      <!-- Bottom Utility Bar -->
+      <div class="p-3 border-t border-[#222630] bg-[#0e1014] flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div id="userDisplayLabel" class="text-xs font-medium text-white truncate">guest</div>
+          <div class="text-[10px] text-[#6d7585]">Click + to import JSON</div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="openFormatModal()" title="View & Download format.md"
+            class="px-2 py-1.5 rounded-lg bg-[#181b22] hover:bg-[#222630] border border-[#2a2f3c] text-[11px] font-mono-code text-[#b4bccb] transition cursor-pointer">
+            format.md
+          </button>
+          <button onclick="handleSignOut()" title="Sign Out"
+            class="p-1.5 rounded-lg bg-[#181b22] hover:bg-rose-500/15 border border-[#2a2f3c] hover:border-rose-500/30 text-[#98a0b0] hover:text-rose-400 transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M18 12H9m0 0l3-3m-3 3l3 3" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN WORKSPACE -->
+    <main class="flex-1 flex flex-col min-w-0 bg-[#0c0d10]">
+
+      <!-- TOP BAR -->
+      <header class="h-14 px-5 border-b border-[#222630] flex items-center justify-between gap-3 shrink-0 bg-[#101216]">
+        <div class="flex items-center gap-3 min-w-0">
+          <button onclick="toggleSidebar()" class="p-1.5 rounded-lg hover:bg-[#1c1f27] text-[#98a0b0] hover:text-white transition cursor-pointer" title="Toggle Sidebar">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+            </svg>
+          </button>
+          <div class="min-w-0">
+            <div id="activeBreadcrumb" class="text-[11px] font-mono-code text-amber-400/90 truncate">ALL DECKS</div>
+            <h2 id="activeDeckTitle" class="text-sm font-semibold text-white truncate">Workspace Overview</h2>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button onclick="cycleCardSort()" id="cardSortBtn"
+            class="px-2.5 py-1.5 rounded-lg bg-[#171a21] hover:bg-[#20242e] border border-[#282d3a] text-xs text-[#c5ccd9] transition cursor-pointer">
+            Sort: Default
+          </button>
+          <button onclick="toggleStarFilter()" id="starFilterBtn"
+            class="px-2.5 py-1.5 rounded-lg bg-[#171a21] hover:bg-[#20242e] border border-[#282d3a] text-xs text-[#c5ccd9] transition cursor-pointer">
+            ★ Starred
+          </button>
+          <button onclick="shuffleActiveCards()"
+            class="px-2.5 py-1.5 rounded-lg bg-[#171a21] hover:bg-[#20242e] border border-[#282d3a] text-xs text-[#c5ccd9] transition cursor-pointer">
+            Shuffle
+          </button>
+          <button onclick="openAddModal()"
+            class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#0c0d10] font-semibold text-xs transition cursor-pointer flex items-center gap-1">
+            <span>+</span> New Deck
+          </button>
+          <button onclick="openSettingsModal()" title="Keybindings & Audio Settings"
+            class="p-1.5 rounded-lg bg-[#171a21] hover:bg-[#20242e] border border-[#282d3a] text-[#b4bccb] hover:text-white transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- STUDY STAGE -->
+      <div class="flex-1 overflow-y-auto flex flex-col items-center justify-center p-4 sm:p-6">
+        <div id="emptyState" class="hidden max-w-md text-center space-y-4">
+          <div class="w-12 h-12 rounded-2xl bg-[#161920] border border-[#272c38] mx-auto flex items-center justify-center text-amber-400 text-xl font-mono-code">
+            { }
+          </div>
+          <h3 class="text-base font-semibold text-white">No flashcards in this view</h3>
+          <p class="text-xs text-[#8d95a5] leading-relaxed">
+            Click <strong class="text-amber-400">+ New Deck</strong> to paste a JSON flashcard array or object, or inspect <strong class="text-white">format.md</strong> for the exact schema.
+          </p>
+          <div class="flex items-center justify-center gap-2 pt-2">
+            <button onclick="openAddModal()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0c0d10] font-semibold text-xs cursor-pointer">
+              + Import JSON Deck
+            </button>
+            <button onclick="openFormatModal()" class="px-4 py-2 rounded-xl bg-[#181b22] border border-[#2b303e] text-xs text-white cursor-pointer">
+              Read format.md
+            </button>
+          </div>
+        </div>
+
+        <div id="studyContainer" class="w-full max-w-3xl flex flex-col gap-4">
+          <!-- Top Meta & Progress -->
+          <div class="flex items-center justify-between text-xs text-[#8d95a5]">
+            <div class="flex items-center gap-2">
+              <span id="cardCounterPill" class="px-2.5 py-1 rounded-full bg-[#151820] border border-[#262b38] font-mono-code text-white">
+                1 / 1
+              </span>
+              <span id="cardSubgroupBadge" class="px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-300 font-medium truncate max-w-[260px]">
+                General
+              </span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="toggleCurrentStar()" id="cardStarBtn" title="Star Card"
+                class="px-2.5 py-1 rounded-lg bg-[#151820] hover:bg-[#1e222d] border border-[#262b38] text-xs transition cursor-pointer">
+                ☆ Star
+              </button>
+              <button id="editDeckBtn" onclick="openEditDeckModal()" class="hidden px-2.5 py-1 rounded-lg bg-[#151820] hover:bg-[#1e222d] border border-[#262b38] text-xs text-[#98a0b0] hover:text-white transition cursor-pointer">
+                Edit JSON
+              </button>
+              <button id="exportDeckBtn" onclick="exportActiveDeckJSON()" class="hidden px-2.5 py-1 rounded-lg bg-[#151820] hover:bg-[#1e222d] border border-[#262b38] text-xs text-[#98a0b0] hover:text-white transition cursor-pointer">
+                Export
+              </button>
+            </div>
+          </div>
+
+          <!-- Progress Bar -->
+          <div class="w-full h-1 rounded-full bg-[#191c24] overflow-hidden">
+            <div id="progressBarFill" class="h-full bg-amber-500 transition-all duration-300" style="width: 0%"></div>
+          </div>
+
+          <!-- 3D FLIP CARD -->
+          <div id="cardPerspective" class="perspective-stage w-full">
+            <div id="flashcardInner" class="flashcard-inner h-[440px] sm:h-[490px] cursor-pointer" onclick="flipCard()">
+
+              <!-- FRONT FACE -->
+              <div class="flashcard-face p-6 sm:p-8 justify-between">
+                <div class="flex items-center justify-between gap-2 shrink-0">
+                  <span class="text-[11px] font-mono-code uppercase tracking-wider text-[#6e7789]">PROMPT</span>
+                  <div id="frontTags" class="flex flex-wrap gap-1.5 justify-end"></div>
+                </div>
+
+                <div class="card-scroll-body my-auto py-4 px-1 text-center">
+                  <div id="cardFrontText" class="text-lg sm:text-xl font-medium text-white leading-relaxed"></div>
+                  <div id="cardHintBox" class="hidden mt-4 mx-auto max-w-xl px-3.5 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200/90 text-left"></div>
+                </div>
+
+                <div class="flex items-center justify-between text-[11px] text-[#6e7789] pt-2 border-t border-[#1e222c] shrink-0">
+                  <button type="button" id="toggleHintBtn" onclick="event.stopPropagation(); toggleHint()"
+                    class="px-2.5 py-1 rounded-md bg-[#1b1f28] hover:bg-[#242935] text-[#b4bccb] transition cursor-pointer">
+                    Show Hint (<span id="hintKeyBadge" class="font-mono-code text-amber-400">H</span>)
+                  </button>
+                  <span>Click card or press <span id="flipKeyHintFront" class="kbd-cap">SPACE</span> to flip</span>
+                </div>
+              </div>
+
+              <!-- BACK FACE -->
+              <div class="flashcard-face flashcard-back p-6 sm:p-8 justify-between">
+                <div class="flex items-center justify-between gap-2 shrink-0">
+                  <span class="text-[11px] font-mono-code uppercase tracking-wider text-teal-400">FORMULA / ANSWER</span>
+                  <span id="backDeckLabel" class="text-[11px] text-[#6e7789] truncate max-w-[240px]"></span>
+                </div>
+
+                <div class="card-scroll-body my-auto py-3 px-1 space-y-4">
+                  <div id="cardBackText" class="text-base sm:text-lg font-medium text-white leading-relaxed text-center"></div>
+
+                  <div id="cardExplanationBox" class="hidden rounded-xl bg-[#101318] border border-[#242936] p-3.5 text-left">
+                    <div class="text-[10px] font-mono-code uppercase tracking-wider text-[#7a8396] mb-1">Intuition / Explanation</div>
+                    <div id="cardExplanationText" class="text-xs sm:text-sm text-[#c7cedc] leading-relaxed"></div>
+                  </div>
+
+                  <div id="cardConditionBox" class="hidden rounded-xl bg-amber-500/10 border border-amber-500/25 p-3 text-left">
+                    <div class="text-[10px] font-mono-code uppercase tracking-wider text-amber-400 mb-0.5">Boundary / JEE Trap</div>
+                    <div id="cardConditionText" class="text-xs text-amber-100/90 leading-relaxed"></div>
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-between text-[11px] text-[#6e7789] pt-2 border-t border-[#222733] shrink-0">
+                  <span>Tap anywhere on card to flip back</span>
+                  <span>Next card: <span id="nextKeyHintBack" class="kbd-cap">N</span></span>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          <!-- CONTROL DOCK -->
+          <div class="grid grid-cols-3 gap-3 pt-1">
+            <button onclick="prevCard()"
+              class="py-3 px-4 rounded-xl bg-[#151820] hover:bg-[#1d212c] border border-[#272c39] text-sm font-medium text-white flex items-center justify-center gap-2 transition cursor-pointer">
+              <span>← Prev</span>
+              <span id="prevKeyCap" class="kbd-cap">P</span>
+            </button>
+            <button onclick="flipCard()"
+              class="py-3 px-4 rounded-xl bg-[#1b1f29] hover:bg-[#242a37] border border-[#343b4c] text-sm font-semibold text-amber-300 flex items-center justify-center gap-2 transition cursor-pointer">
+              <span>Flip Card</span>
+              <span id="flipKeyCap" class="kbd-cap">SPACE</span>
+            </button>
+            <button onclick="nextCard()"
+              class="py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0c0d10] text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer">
+              <span>Next →</span>
+              <span id="nextKeyCap" class="kbd-cap !bg-[#0c0d10]/15 !border-[#0c0d10]/30 !text-[#0c0d10]">N</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ADD / EDIT JSON DECK MODAL -->
+  <div id="addModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4">
+    <div class="w-full max-w-2xl rounded-2xl bg-[#14161b] border border-[#2a2f3d] shadow-2xl flex flex-col max-h-[90vh]">
+      <div class="px-6 py-4 border-b border-[#222630] flex items-center justify-between">
+        <div>
+          <h3 id="addModalTitle" class="text-base font-semibold text-white">Create / Import JSON Deck</h3>
+          <p class="text-xs text-[#8d95a5]">Paste a JSON array of cards or a full deck wrapper object</p>
+        </div>
+        <button onclick="closeAddModal()" class="text-[#8d95a5] hover:text-white text-lg px-2 cursor-pointer">✕</button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-[11px] font-medium text-[#98a0b0] mb-1">Deck Title</label>
+            <input id="inputDeckTitle" type="text" placeholder="e.g. Group 15 Nitrogen Family"
+              class="w-full px-3 py-2 rounded-xl bg-[#0e1014] border border-[#272c38] text-xs text-white focus:outline-none focus:border-amber-500/60" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-[#98a0b0] mb-1">Group (Subject)</label>
+            <input id="inputDeckGroup" type="text" list="existingGroupsList" placeholder="e.g. Chemistry"
+              class="w-full px-3 py-2 rounded-xl bg-[#0e1014] border border-[#272c38] text-xs text-white focus:outline-none focus:border-amber-500/60" />
+            <datalist id="existingGroupsList"></datalist>
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-[#98a0b0] mb-1">Subgroup (Chapter)</label>
+            <input id="inputDeckSubgroup" type="text" list="existingSubgroupsList" placeholder="e.g. p-Block"
+              class="w-full px-3 py-2 rounded-xl bg-[#0e1014] border border-[#272c38] text-xs text-white focus:outline-none focus:border-amber-500/60" />
+            <datalist id="existingSubgroupsList"></datalist>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="pasteJsonFromClipboard()"
+              class="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-medium transition cursor-pointer">
+              📋 Paste from Clipboard
+            </button>
+            <button type="button" onclick="loadSampleTemplate()"
+              class="px-3 py-1.5 rounded-lg bg-[#1b1f28] hover:bg-[#242936] border border-[#2d3342] text-xs text-[#b4bccb] transition cursor-pointer">
+              Insert Sample JSON
+            </button>
+          </div>
+          <button type="button" onclick="openFormatModal()" class="text-xs text-amber-400 hover:underline cursor-pointer">
+            View format.md
+          </button>
+        </div>
+
+        <div>
+          <textarea id="inputJsonArea" rows="11" oninput="validateJsonInput()"
+            placeholder='[
+  {
+    "front": "Equation of chord with midpoint $(x_1, y_1)$",
+    "back": "$$T = S_1$$",
+    "explanation": "Works for circles, parabolas, ellipses, and hyperbolas.",
+    "condition": "Point $(x_1, y_1)$ must lie strictly inside the curve."
+  }
+]'
+            class="w-full p-3.5 rounded-xl bg-[#0b0c0f] border border-[#272c38] font-mono-code text-xs text-[#e2e6ef] placeholder-[#4e5566] focus:outline-none focus:border-amber-500/60 leading-relaxed"></textarea>
+        </div>
+
+        <div id="jsonValidationStatus" class="text-xs text-[#8d95a5] flex items-center justify-between">
+          <span>Waiting for JSON input...</span>
+        </div>
+      </div>
+
+      <div class="px-6 py-4 border-t border-[#222630] flex items-center justify-end gap-2.5">
+        <button type="button" onclick="closeAddModal()" class="px-4 py-2 rounded-xl bg-[#1a1d26] text-xs text-[#b4bccb] hover:text-white cursor-pointer">
+          Cancel
+        </button>
+        <button type="button" onclick="saveNewDeck()" class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0c0d10] font-semibold text-xs cursor-pointer">
+          Save Deck
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL (CUSTOM KEYBINDINGS & SOUND) -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4">
+    <div class="w-full max-w-md rounded-2xl bg-[#14161b] border border-[#2a2f3d] shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-[#222630] flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-semibold text-white">Keyboard Shortcuts & Sound</h3>
+          <p class="text-xs text-[#8d95a5]">Click any key box and press a letter or key to rebind</p>
+        </div>
+        <button onclick="closeSettingsModal()" class="text-[#8d95a5] hover:text-white text-lg px-2 cursor-pointer">✕</button>
+      </div>
+
+      <div class="p-6 space-y-3">
+        <div class="flex items-center justify-between py-2 border-b border-[#1e222b]">
+          <div>
+            <div class="text-xs font-medium text-white">Flip Flashcard</div>
+            <div class="text-[11px] text-[#788091]">Reveal answer or flip back</div>
+          </div>
+          <button id="bindBtn_flip" onclick="startKeyCapture('flip')" class="px-3 py-1.5 rounded-lg bg-[#0e1014] border border-[#323846] font-mono-code text-xs text-amber-400 min-w-[84px] text-center cursor-pointer">SPACE</button>
+        </div>
+
+        <div class="flex items-center justify-between py-2 border-b border-[#1e222b]">
+          <div>
+            <div class="text-xs font-medium text-white">Next Card</div>
+            <div class="text-[11px] text-[#788091]">Advance to next card (Right Arrow also works)</div>
+          </div>
+          <button id="bindBtn_next" onclick="startKeyCapture('next')" class="px-3 py-1.5 rounded-lg bg-[#0e1014] border border-[#323846] font-mono-code text-xs text-amber-400 min-w-[84px] text-center cursor-pointer">N</button>
+        </div>
+
+        <div class="flex items-center justify-between py-2 border-b border-[#1e222b]">
+          <div>
+            <div class="text-xs font-medium text-white">Previous Card</div>
+            <div class="text-[11px] text-[#788091]">Go back one card (Left Arrow also works)</div>
+          </div>
+          <button id="bindBtn_prev" onclick="startKeyCapture('prev')" class="px-3 py-1.5 rounded-lg bg-[#0e1014] border border-[#323846] font-mono-code text-xs text-amber-400 min-w-[84px] text-center cursor-pointer">P</button>
+        </div>
+
+        <div class="flex items-center justify-between py-2 border-b border-[#1e222b]">
+          <div>
+            <div class="text-xs font-medium text-white">Toggle Hint</div>
+            <div class="text-[11px] text-[#788091]">Show or hide front clue</div>
+          </div>
+          <button id="bindBtn_hint" onclick="startKeyCapture('hint')" class="px-3 py-1.5 rounded-lg bg-[#0e1014] border border-[#323846] font-mono-code text-xs text-amber-400 min-w-[84px] text-center cursor-pointer">H</button>
+        </div>
+
+        <div class="flex items-center justify-between py-2 border-b border-[#1e222b]">
+          <div>
+            <div class="text-xs font-medium text-white">Star / Bookmark Card</div>
+            <div class="text-[11px] text-[#788091]">Mark difficult formulas for revision</div>
+          </div>
+          <button id="bindBtn_star" onclick="startKeyCapture('star')" class="px-3 py-1.5 rounded-lg bg-[#0e1014] border border-[#323846] font-mono-code text-xs text-amber-400 min-w-[84px] text-center cursor-pointer">S</button>
+        </div>
+
+        <div class="flex items-center justify-between py-2">
+          <div>
+            <div class="text-xs font-medium text-white">Tactile Sound Effects</div>
+            <div class="text-[11px] text-[#788091]">Subtle synthesized click & flip audio</div>
+          </div>
+          <button id="soundToggleBtn" onclick="toggleSoundEffects()" class="px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs font-medium text-emerald-300 cursor-pointer">
+            Enabled
+          </button>
+        </div>
+      </div>
+
+      <div class="px-6 py-3.5 border-t border-[#222630] flex items-center justify-between">
+        <button onclick="resetKeybindings()" class="text-xs text-[#8d95a5] hover:text-white cursor-pointer">Reset Defaults</button>
+        <button onclick="closeSettingsModal()" class="px-4 py-1.5 rounded-xl bg-amber-500 text-[#0c0d10] font-semibold text-xs cursor-pointer">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FORMAT.MD MODAL -->
+  <div id="formatModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4">
+    <div class="w-full max-w-2xl rounded-2xl bg-[#14161b] border border-[#2a2f3d] shadow-2xl flex flex-col max-h-[88vh]">
+      <div class="px-6 py-4 border-b border-[#222630] flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="font-mono-code text-xs px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">format.md</span>
+          <h3 class="text-sm font-semibold text-white">JSON Flashcard Schema Specification</h3>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="downloadFormatMd()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#0c0d10] font-semibold text-xs cursor-pointer">
+            Download format.md
+          </button>
+          <button onclick="closeFormatModal()" class="text-[#8d95a5] hover:text-white text-lg px-2 cursor-pointer">✕</button>
+        </div>
+      </div>
+      <div class="p-6 overflow-y-auto">
+        <pre id="formatMdPreview" class="p-4 rounded-xl bg-[#0b0c0f] border border-[#242834] font-mono-code text-xs text-[#d6dce8] whitespace-pre-wrap leading-relaxed"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const FORMAT_MD_CONTENT = `# JEE Cards — Flashcard JSON Schema (\`format.md\`)
+
+Use this JSON specification to generate or import flashcards into **JEE Cards**.
+
+## 1. Deck Wrapper Structure
+You can paste either a plain JSON array of cards \`[ ... ]\` or a full deck wrapper object:
+
+\`\`\`json
+{
+  "title": "Deck Name (e.g., Indefinite Integration)",
+  "group": "Subject Group (e.g., Mathematics)",
+  "subgroup": "Chapter Subgroup (e.g., Calculus)",
+  "cards": [
+    {
+      "front": "Question or formula prompt (supports $LaTeX$)",
+      "back": "Core formula or answer (supports $$LaTeX$$)",
+      "explanation": "Simple intuitive explanation of why it works",
+      "hint": "Optional clue shown on the front before flipping",
+      "condition": "Domain limits, sign conventions, or JEE edge-case traps",
+      "subgroup": "Optional card-level subtopic for sorting",
+      "tags": ["JEE Main", "Formula"]
+    }
+  ]
+}
+\`\`\`
+
+## 2. Field Reference
+- **\`front\`** *(string, required)*: Prompt shown on the front of the card.
+- **\`back\`** *(string, required)*: Answer/formula shown on the back of the card.
+- **\`explanation\`** *(string, optional)*: Simple step-by-step intuition or derivation tip.
+- **\`hint\`** *(string, optional)*: Clues revealed when pressing the Hint key.
+- **\`condition\`** *(string, optional)*: Boundary conditions, domain restrictions, or common JEE traps.
+- **\`subgroup\`** *(string, optional)*: Subtopic tag used when sorting cards by subgroup.
+- **\`tags\`** *(string[], optional)*: Array of short tags.
+
+## 3. LaTeX Escaping Rule in JSON
+Inside JSON strings, every LaTeX backslash \`\\` must be double-escaped as \`\\\`:
+- Inline math: \`"$\\sin^{-1}(x) + \\cos^{-1}(x) = \\frac{\\pi}{2}$"\`
+- Display math: \`"$$\\int \\frac{dx}{x^2 + a^2} = \\frac{1}{a}\\tan^{-1}\\left(\\frac{x}{a}\\right) + C$$"\`
+`;
+
+    const STARTER_DECKS = [
+      {
+        id: "starter-conics-shortcuts",
+        title: "Conics & Circles — Shortcut Formulas",
+        group: "Mathematics",
+        subgroup: "Coordinate Geometry",
+        createdAt: 1700000001000,
+        cards: [
+          {
+            id: "c1",
+            front: "Equation of the chord of a circle or conic whose midpoint is $(x_1, y_1)$",
+            back: "$$T = S_1$$",
+            explanation: "Replace $x^2 \to xx_1$, $y^2 \to yy_1$, $2x \to x + x_1$ on the left ($T$), and plug $(x_1, y_1)$ directly into the curve equation on the right ($S_1$).",
+            hint: "Valid for circles, parabolas, ellipses, and hyperbolas alike.",
+            condition: "The midpoint $(x_1, y_1)$ must lie strictly inside the curve ($S_1 < 0$).",
+            subgroup: "Conic Shortcuts",
+            tags: ["JEE Main", "Shortcut"],
+            starred: false
+          },
+          {
+            id: "c2",
+            front: "Length of the tangent drawn from an external point $P(x_1, y_1)$ to a circle $S = 0$",
+            back: "$$L = \sqrt{S_1}$$",
+            explanation: "Substitute $(x_1, y_1)$ into the circle equation $x^2 + y^2 + 2gx + 2fy + c$ and take its square root.",
+            hint: "Check the leading coefficients before plugging in!",
+            condition: "Coefficients of $x^2$ and $y^2$ MUST be normalized to $1$ first.",
+            subgroup: "Circles",
+            tags: ["Circles", "Formula"],
+            starred: false
+          },
+          {
+            id: "c3",
+            front: "Length of Direct Common Tangent (DCT) and Transverse Common Tangent (TCT) between two circles",
+            back: "$$L_{\text{DCT}} = \sqrt{d^2 - (r_1 - r_2)^2}, \qquad L_{\text{TCT}} = \sqrt{d^2 - (r_1 + r_2)^2}$$",
+            explanation: "Shift the tangent parallel to join the centres and form a right triangle with hypotenuse $d$ (distance between centres).",
+            hint: "DCT uses difference of radii; TCT uses sum of radii.",
+            condition: "TCT exists as a real tangent only when $d \ge r_1 + r_2$.",
+            subgroup: "Circles",
+            tags: ["Circles", "Common Tangents"],
+            starred: false
+          }
+        ]
+      }
+    ];
+
+    const DEFAULT_KEYBINDS = {
+      flip: " ",
+      next: "n",
+      prev: "p",
+      hint: "h",
+      star: "s"
+    };
+
+    let state = {
+      user: null,
+      isLocalMode: false,
+      authTab: "signin",
+      decks: [],
+      scope: { type: "all", group: null, subgroup: null, deckId: null },
+      deckSortMode: "group",
+      cardSortMode: "default",
+      starOnly: false,
+      activeCards: [],
+      currentIndex: 0,
+      isFlipped: false,
+      showHint: false,
+      editingDeckId: null,
+      pendingDeleteDeckId: null,
+      pendingDeleteTimer: null,
+      keybinds: { ...DEFAULT_KEYBINDS },
+      soundEnabled: true,
+      capturingAction: null
+    };
+
+    let audioCtx = null;
+
+    function playTone(type) {
+      if (!state.soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === "flip") {
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(320, now);
+          osc.frequency.exponentialRampToValueAtTime(520, now + 0.065);
+          gain.gain.setValueAtTime(0.055, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+          osc.start(now);
+          osc.stop(now + 0.08);
+        } else if (type === "step") {
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(440, now);
+          osc.frequency.exponentialRampToValueAtTime(280, now + 0.045);
+          gain.gain.setValueAtTime(0.045, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+          osc.start(now);
+          osc.stop(now + 0.055);
+        } else if (type === "save") {
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.06);
+          gain.gain.setValueAtTime(0.055, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          osc.start(now);
+          osc.stop(now + 0.15);
+        }
+      } catch (e) {}
+    }
+
+    function loadPreferences() {
+      try {
+        const savedKeys = localStorage.getItem("jeecards_keybinds_v1");
+        if (savedKeys) state.keybinds = { ...DEFAULT_KEYBINDS, ...JSON.parse(savedKeys) };
+        const savedSound = localStorage.getItem("jeecards_sound_v1");
+        if (savedSound !== null) state.soundEnabled = savedSound === "true";
+      } catch (e) {}
+      updateKeybindUI();
+    }
+
+    function savePreferences() {
+      localStorage.setItem("jeecards_keybinds_v1", JSON.stringify(state.keybinds));
+      localStorage.setItem("jeecards_sound_v1", String(state.soundEnabled));
+      updateKeybindUI();
+    }
+
+    function formatKeyLabel(key) {
+      if (!key) return "NONE";
+      if (key === " ") return "SPACE";
+      if (key === "ArrowRight") return "→";
+      if (key === "ArrowLeft") return "←";
+      if (key === "ArrowUp") return "↑";
+      if (key === "ArrowDown") return "↓";
+      return key.toUpperCase();
+    }
+
+    function updateKeybindUI() {
+      const fLabel = formatKeyLabel(state.keybinds.flip);
+      const nLabel = formatKeyLabel(state.keybinds.next);
+      const pLabel = formatKeyLabel(state.keybinds.prev);
+      const hLabel = formatKeyLabel(state.keybinds.hint);
+      const sLabel = formatKeyLabel(state.keybinds.star);
+
+      const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+      setTxt("flipKeyCap", fLabel);
+      setTxt("flipKeyHintFront", fLabel);
+      setTxt("nextKeyCap", nLabel);
+      setTxt("nextKeyHintBack", nLabel);
+      setTxt("prevKeyCap", pLabel);
+      setTxt("hintKeyBadge", hLabel);
+
+      setTxt("bindBtn_flip", fLabel);
+      setTxt("bindBtn_next", nLabel);
+      setTxt("bindBtn_prev", pLabel);
+      setTxt("bindBtn_hint", hLabel);
+      setTxt("bindBtn_star", sLabel);
+
+      const soundBtn = document.getElementById("soundToggleBtn");
+      if (soundBtn) {
+        soundBtn.textContent = state.soundEnabled ? "Enabled" : "Muted";
+        soundBtn.className = state.soundEnabled
+          ? "px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs font-medium text-emerald-300 cursor-pointer"
+          : "px-3 py-1.5 rounded-lg bg-[#1c2029] border border-[#2f3544] text-xs font-medium text-[#8d95a5] cursor-pointer";
+      }
+    }
+
+    function switchAuthTab(tab) {
+      state.authTab = tab;
+      document.getElementById("authError").classList.add("hidden");
+      document.getElementById("tabSignIn").className = tab === "signin"
+        ? "flex-1 py-1.5 text-xs font-medium rounded-md bg-[#1d2028] text-white transition"
+        : "flex-1 py-1.5 text-xs font-medium rounded-md text-[#8d95a5] hover:text-white transition";
+      document.getElementById("tabSignUp").className = tab === "signup"
+        ? "flex-1 py-1.5 text-xs font-medium rounded-md bg-[#1d2028] text-white transition"
+        : "flex-1 py-1.5 text-xs font-medium rounded-md text-[#8d95a5] hover:text-white transition";
+      document.getElementById("authSubmitBtn").textContent = tab === "signin" ? "Sign In to Workspace" : "Create Account";
+    }
+
+    function showAuthError(msg) {
+      const box = document.getElementById("authError");
+      box.textContent = msg;
+      box.classList.remove("hidden");
+    }
+
+    function loadLocalDecks() {
+      try {
+        const raw = localStorage.getItem("jeecards_local_decks_v1");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(STARTER_DECKS));
+    }
+
+    function persistLocalDecks() {
+      try {
+        localStorage.setItem("jeecards_local_decks_v1", JSON.stringify(state.decks));
+      } catch (e) {}
+    }
+
+    function enterLocalMode() {
+      state.isLocalMode = true;
+      state.user = { uid: "local", username: "local-workspace" };
+      state.decks = loadLocalDecks();
+      persistLocalDecks();
+      document.getElementById("authScreen").classList.add("hidden");
+      document.getElementById("appShell").classList.remove("hidden");
+      document.getElementById("userDisplayLabel").textContent = "Local Mode";
+      document.getElementById("syncBadge").innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Offline Storage';
+      document.getElementById("syncBadge").className = "text-[11px] text-amber-400/90 flex items-center gap-1";
+      selectScope({ type: "all" });
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function renderMathIn(el) {
+      if (!el || typeof renderMathInElement !== "function") return;
+      try {
+        renderMathInElement(el, {
+          delimiters: [
+            { left: "$$", right: "$$", display: true },
+            { left: "$", right: "$", display: false },
+            { left: "\(", right: "\)", display: false },
+            { left: "\[", right: "\]", display: true }
+          ],
+          throwOnError: false
+        });
+      } catch (e) {}
+    }
+
+    function getSortedDecks() {
+      const q = (document.getElementById("deckSearchInput")?.value || "").trim().toLowerCase();
+      let list = [...state.decks];
+      if (q) {
+        list = list.filter(d =>
+          (d.title || "").toLowerCase().includes(q) ||
+          (d.group || "").toLowerCase().includes(q) ||
+          (d.subgroup || "").toLowerCase().includes(q)
+        );
+      }
+      if (state.deckSortMode === "title") {
+        list.sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+      } else if (state.deckSortMode === "recent") {
+        list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      } else {
+        list.sort((a, b) =>
+          (a.group || "").localeCompare(b.group || "") ||
+          (a.subgroup || "").localeCompare(b.subgroup || "") ||
+          (a.title || "").localeCompare(b.title || "")
+        );
+      }
+      return list;
+    }
+
+    function cycleDeckSort() {
+      const order = ["group", "title", "recent"];
+      const labels = { group: "Sort: Group", title: "Sort: A–Z", recent: "Sort: Recent" };
+      state.deckSortMode = order[(order.indexOf(state.deckSortMode) + 1) % order.length];
+      document.getElementById("deckSortBtn").textContent = labels[state.deckSortMode];
+      renderSidebar();
+    }
+
+    function renderSidebar() {
+      const treeEl = document.getElementById("sidebarTree");
+      const decks = getSortedDecks();
+      const totalCards = state.decks.reduce((acc, d) => acc + (d.cards?.length || 0), 0);
+
+      const isAllActive = state.scope.type === "all";
+      let html = `
+        <button onclick='selectScope({type:"all"})'
+          class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition cursor-pointer ${isAllActive ? "bg-amber-500/15 text-amber-300 border border-amber-500/30" : "text-[#b4bccb] hover:bg-[#181b22] border border-transparent"}">
+          <span>All Flashcards</span>
+          <span class="font-mono-code text-[11px] opacity-80">${totalCards}</span>
+        </button>
+      `;
+
+      const groups = {};
+      decks.forEach(d => {
+        const g = (d.group || "General").trim();
+        const sg = (d.subgroup || "General").trim();
+        if (!groups[g]) groups[g] = {};
+        if (!groups[g][sg]) groups[g][sg] = [];
+        groups[g][sg].push(d);
+      });
+
+      Object.keys(groups).sort().forEach(gName => {
+        const isGroupActive = state.scope.type === "group" && state.scope.group === gName;
+        const gCount = Object.values(groups[gName]).flat().reduce((s, d) => s + (d.cards?.length || 0), 0);
+
+        html += `
+          <div class="pt-2">
+            <button onclick='selectScope({type:"group", group:${JSON.stringify(gName)}})'
+              class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider transition cursor-pointer ${isGroupActive ? "bg-amber-500/15 text-amber-300" : "text-[#8d95a5] hover:text-white hover:bg-[#171a21]"}">
+              <span class="truncate">${escapeHtml(gName)}</span>
+              <span class="font-mono-code text-[10px]">${gCount}</span>
+            </button>
+            <div class="mt-1 space-y-1 pl-2 border-l border-[#222630] ml-2">
+        `;
+
+        Object.keys(groups[gName]).sort().forEach(sgName => {
+          const isSubActive = state.scope.type === "subgroup" && state.scope.group === gName && state.scope.subgroup === sgName;
+          html += `
+            <button onclick='selectScope({type:"subgroup", group:${JSON.stringify(gName)}, subgroup:${JSON.stringify(sgName)}})'
+              class="w-full flex items-center justify-between px-2.5 py-1 rounded-md text-[11px] transition cursor-pointer ${isSubActive ? "bg-[#222733] text-amber-300 font-medium" : "text-[#7c8596] hover:text-[#cbd2df]"}">
+              <span class="truncate">${escapeHtml(sgName)}</span>
+            </button>
+          `;
+
+          groups[gName][sgName].forEach(deck => {
+            html += renderDeckButton(deck);
+          });
+        });
+
+        html += `</div></div>`;
+      });
+
+      treeEl.innerHTML = html;
+      updateDatalists();
+    }
+
+    function renderDeckButton(deck) {
+      const isDeckActive = state.scope.type === "deck" && state.scope.deckId === deck.id;
+      const isConfirming = state.pendingDeleteDeckId === deck.id;
+      const count = deck.cards?.length || 0;
+
+      return `
+        <div class="sidebar-deck-item group flex items-center gap-1 rounded-lg pr-1 transition ${isDeckActive ? "bg-[#20242f] border border-[#343b4c]" : "hover:bg-[#171a21] border border-transparent"}">
+          <button onclick='selectScope({type:"deck", deckId:${JSON.stringify(deck.id)}})'
+            class="flex-1 min-w-0 flex items-center justify-between px-2.5 py-1.5 text-left text-xs cursor-pointer ${isDeckActive ? "text-white font-medium" : "text-[#b8c0cf]"}">
+            <span class="truncate pr-1.5">${escapeHtml(deck.title)}</span>
+            <span class="font-mono-code text-[10px] text-[#788091] shrink-0">${count}</span>
+          </button>
+          <button type="button"
+            onclick='event.stopPropagation(); handleSidebarDeleteClick(${JSON.stringify(deck.id)})'
+            title="${isConfirming ? "Click again to permanently delete" : "Delete deck"}"
+            class="deck-delete-btn shrink-0 px-1.5 py-1 rounded-md text-[10px] font-mono-code transition cursor-pointer ${isConfirming ? "confirming opacity-100 bg-rose-500/20 text-rose-300 border border-rose-500/40" : "opacity-0 text-[#6e7789] hover:text-rose-400 hover:bg-rose-500/10"}">
+            ${isConfirming ? "Del?" : `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" /></svg>`}
+          </button>
+        </div>
+      `;
+    }
+
+    async function handleSidebarDeleteClick(deckId) {
+      if (state.pendingDeleteDeckId !== deckId) {
+        state.pendingDeleteDeckId = deckId;
+        if (state.pendingDeleteTimer) clearTimeout(state.pendingDeleteTimer);
+        state.pendingDeleteTimer = setTimeout(() => {
+          state.pendingDeleteDeckId = null;
+          renderSidebar();
+        }, 3200);
+        renderSidebar();
+        return;
+      }
+
+      if (state.pendingDeleteTimer) clearTimeout(state.pendingDeleteTimer);
+      state.pendingDeleteDeckId = null;
+
+      state.decks = state.decks.filter(d => d.id !== deckId);
+      persistLocalDecks();
+
+      if (!state.isLocalMode && window.__fbDeleteDeck && state.user?.uid) {
+        try {
+          await window.__fbDeleteDeck(state.user.uid, deckId);
+        } catch (err) {
+          console.error("Cloud delete error:", err);
+        }
+      }
+
+      if (state.scope.type === "deck" && state.scope.deckId === deckId) {
+        selectScope({ type: "all" });
+      } else {
+        selectScope(state.scope);
+      }
+      playTone("step");
+    }
+
+    function updateDatalists() {
+      const groups = [...new Set(state.decks.map(d => d.group).filter(Boolean))];
+      const subgroups = [...new Set(state.decks.map(d => d.subgroup).filter(Boolean))];
+      const gList = document.getElementById("existingGroupsList");
+      const sgList = document.getElementById("existingSubgroupsList");
+      if (gList) gList.innerHTML = groups.map(g => `<option value="${escapeHtml(g)}"></option>`).join("");
+      if (sgList) sgList.innerHTML = subgroups.map(s => `<option value="${escapeHtml(s)}"></option>`).join("");
+    }
+
+    function selectScope(scope) {
+      state.scope = scope;
+      state.currentIndex = 0;
+      state.isFlipped = false;
+      state.showHint = false;
+      rebuildActiveCards();
+      renderSidebar();
+      renderCurrentCard();
+    }
+
+    function rebuildActiveCards() {
+      let cards = [];
+      let breadcrumb = "ALL DECKS";
+      let title = "All Flashcards";
+
+      if (state.scope.type === "deck") {
+        const deck = state.decks.find(d => d.id === state.scope.deckId);
+        if (deck) {
+          breadcrumb = `${deck.group || "General"} / ${deck.subgroup || "General"}`;
+          title = deck.title;
+          cards = (deck.cards || []).map(c => ({ ...c, _deckId: deck.id, _deckTitle: deck.title, _deckSubgroup: deck.subgroup }));
+        }
+      } else if (state.scope.type === "group") {
+        breadcrumb = state.scope.group;
+        title = `${state.scope.group} — Complete Group`;
+        state.decks.filter(d => (d.group || "General") === state.scope.group).forEach(deck => {
+          (deck.cards || []).forEach(c => cards.push({ ...c, _deckId: deck.id, _deckTitle: deck.title, _deckSubgroup: deck.subgroup }));
+        });
+      } else if (state.scope.type === "subgroup") {
+        breadcrumb = `${state.scope.group} / ${state.scope.subgroup}`;
+        title = state.scope.subgroup;
+        state.decks.filter(d => (d.group || "General") === state.scope.group && (d.subgroup || "General") === state.scope.subgroup).forEach(deck => {
+          (deck.cards || []).forEach(c => cards.push({ ...c, _deckId: deck.id, _deckTitle: deck.title, _deckSubgroup: deck.subgroup }));
+        });
+      } else {
+        state.decks.forEach(deck => {
+          (deck.cards || []).forEach(c => cards.push({ ...c, _deckId: deck.id, _deckTitle: deck.title, _deckSubgroup: deck.subgroup }));
+        });
+      }
+
+      if (state.starOnly) {
+        cards = cards.filter(c => c.starred);
+      }
+
+      if (state.cardSortMode === "subgroup") {
+        cards.sort((a, b) => (a.subgroup || a._deckSubgroup || "").localeCompare(b.subgroup || b._deckSubgroup || ""));
+      } else if (state.cardSortMode === "front") {
+        cards.sort((a, b) => (a.front || "").localeCompare(b.front || ""));
+      }
+
+      state.activeCards = cards;
+      if (state.currentIndex >= cards.length) state.currentIndex = Math.max(0, cards.length - 1);
+
+      document.getElementById("activeBreadcrumb").textContent = breadcrumb.toUpperCase();
+      document.getElementById("activeDeckTitle").textContent = title;
+
+      const isSingleDeck = state.scope.type === "deck" && state.decks.some(d => d.id === state.scope.deckId);
+      document.getElementById("editDeckBtn").classList.toggle("hidden", !isSingleDeck);
+      document.getElementById("exportDeckBtn").classList.toggle("hidden", !isSingleDeck);
+    }
+
+    function cycleCardSort() {
+      const order = ["default", "subgroup", "front"];
+      const labels = { default: "Sort: Default", subgroup: "Sort: Subgroup", front: "Sort: A–Z" };
+      state.cardSortMode = order[(order.indexOf(state.cardSortMode) + 1) % order.length];
+      document.getElementById("cardSortBtn").textContent = labels[state.cardSortMode];
+      state.currentIndex = 0;
+      state.isFlipped = false;
+      rebuildActiveCards();
+      renderCurrentCard();
+    }
+
+    function toggleStarFilter() {
+      state.starOnly = !state.starOnly;
+      const btn = document.getElementById("starFilterBtn");
+      btn.className = state.starOnly
+        ? "px-2.5 py-1.5 rounded-lg bg-amber-500/20 border border-amber-500/40 text-xs text-amber-300 font-medium transition cursor-pointer"
+        : "px-2.5 py-1.5 rounded-lg bg-[#171a21] hover:bg-[#20242e] border border-[#282d3a] text-xs text-[#c5ccd9] transition cursor-pointer";
+      state.currentIndex = 0;
+      state.isFlipped = false;
+      rebuildActiveCards();
+      renderCurrentCard();
+    }
+
+    function shuffleActiveCards() {
+      if (state.activeCards.length < 2) return;
+      for (let i = state.activeCards.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [state.activeCards[i], state.activeCards[j]] = [state.activeCards[j], state.activeCards[i]];
+      }
+      state.currentIndex = 0;
+      state.isFlipped = false;
+      state.showHint = false;
+      playTone("step");
+      renderCurrentCard("next");
+    }
+
+    function renderCurrentCard(animDir = null) {
+      const emptyEl = document.getElementById("emptyState");
+      const studyEl = document.getElementById("studyContainer");
+
+      if (!state.activeCards.length) {
+        emptyEl.classList.remove("hidden");
+        studyEl.classList.add("hidden");
+        return;
+      }
+
+      emptyEl.classList.add("hidden");
+      studyEl.classList.remove("hidden");
+
+      const card = state.activeCards[state.currentIndex];
+      const total = state.activeCards.length;
+
+      document.getElementById("cardCounterPill").textContent = `${state.currentIndex + 1} / ${total}`;
+      document.getElementById("cardSubgroupBadge").textContent = card.subgroup || card._deckSubgroup || "General";
+      document.getElementById("backDeckLabel").textContent = card._deckTitle || "";
+      document.getElementById("progressBarFill").style.width = `${((state.currentIndex + 1) / total) * 100}%`;
+
+      const starBtn = document.getElementById("cardStarBtn");
+      starBtn.textContent = card.starred ? "★ Starred" : "☆ Star";
+      starBtn.className = card.starred
+        ? "px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/35 text-xs text-amber-300 transition cursor-pointer"
+        : "px-2.5 py-1 rounded-lg bg-[#151820] hover:bg-[#1e222d] border border-[#262b38] text-xs text-[#98a0b0] transition cursor-pointer";
+
+      const tagsEl = document.getElementById("frontTags");
+      tagsEl.innerHTML = (card.tags || []).slice(0, 3).map(t =>
+        `<span class="px-2 py-0.5 rounded-md bg-[#1c202a] border border-[#2a303f] text-[10px] font-mono-code text-[#9ca5b5]">${escapeHtml(t)}</span>`
+      ).join("");
+
+      const frontEl = document.getElementById("cardFrontText");
+      frontEl.innerHTML = escapeHtml(card.front).replace(/
+/g, "<br>");
+      renderMathIn(frontEl);
+
+      const hintBox = document.getElementById("cardHintBox");
+      const hintBtn = document.getElementById("toggleHintBtn");
+      if (card.hint) {
+        hintBtn.classList.remove("hidden");
+        hintBox.innerHTML = `<strong class="text-amber-300">Hint:</strong> ${escapeHtml(card.hint)}`;
+        hintBox.classList.toggle("hidden", !state.showHint);
+        if (state.showHint) renderMathIn(hintBox);
+      } else {
+        hintBtn.classList.add("hidden");
+        hintBox.classList.add("hidden");
+      }
+
+      const backEl = document.getElementById("cardBackText");
+      backEl.innerHTML = escapeHtml(card.back).replace(/
+/g, "<br>");
+      renderMathIn(backEl);
+
+      const expBox = document.getElementById("cardExplanationBox");
+      const expText = document.getElementById("cardExplanationText");
+      if (card.explanation) {
+        expBox.classList.remove("hidden");
+        expText.innerHTML = escapeHtml(card.explanation).replace(/
+/g, "<br>");
+        renderMathIn(expText);
+      } else {
+        expBox.classList.add("hidden");
+      }
+
+      const condBox = document.getElementById("cardConditionBox");
+      const condText = document.getElementById("cardConditionText");
+      if (card.condition) {
+        condBox.classList.remove("hidden");
+        condText.innerHTML = escapeHtml(card.condition).replace(/
+/g, "<br>");
+        renderMathIn(condText);
+      } else {
+        condBox.classList.add("hidden");
+      }
+
+      const inner = document.getElementById("flashcardInner");
+      inner.classList.toggle("is-flipped", state.isFlipped);
+
+      if (animDir) {
+        const stage = document.getElementById("cardPerspective");
+        stage.classList.remove("anim-next", "anim-prev");
+        void stage.offsetWidth;
+        stage.classList.add(animDir === "next" ? "anim-next" : "anim-prev");
+      }
+    }
+
+    function flipCard() {
+      if (!state.activeCards.length) return;
+      state.isFlipped = !state.isFlipped;
+      document.getElementById("flashcardInner").classList.toggle("is-flipped", state.isFlipped);
+      playTone("flip");
+    }
+
+    function nextCard() {
+      if (!state.activeCards.length) return;
+      state.currentIndex = (state.currentIndex + 1) % state.activeCards.length;
+      state.isFlipped = false;
+      state.showHint = false;
+      playTone("step");
+      renderCurrentCard("next");
+    }
+
+    function prevCard() {
+      if (!state.activeCards.length) return;
+      state.currentIndex = (state.currentIndex - 1 + state.activeCards.length) % state.activeCards.length;
+      state.isFlipped = false;
+      state.showHint = false;
+      playTone("step");
+      renderCurrentCard("prev");
+    }
+
+    function toggleHint() {
+      const card = state.activeCards[state.currentIndex];
+      if (!card || !card.hint) return;
+      state.showHint = !state.showHint;
+      const hintBox = document.getElementById("cardHintBox");
+      hintBox.classList.toggle("hidden", !state.showHint);
+      if (state.showHint) renderMathIn(hintBox);
+      playTone("step");
+    }
+
+    async function toggleCurrentStar() {
+      const activeCard = state.activeCards[state.currentIndex];
+      if (!activeCard) return;
+      activeCard.starred = !activeCard.starred;
+
+      const deck = state.decks.find(d => d.id === activeCard._deckId);
+      if (deck) {
+        const orig = (deck.cards || []).find(c => c.id === activeCard.id);
+        if (orig) orig.starred = activeCard.starred;
+        persistLocalDecks();
+        if (!state.isLocalMode && window.__fbSaveDeck && state.user?.uid) {
+          try { await window.__fbSaveDeck(state.user.uid, deck); } catch (e) {}
+        }
+      }
+      playTone("step");
+      renderCurrentCard();
+    }
+
+    function openAddModal() {
+      state.editingDeckId = null;
+      document.getElementById("addModalTitle").textContent = "Create / Import JSON Deck";
+      document.getElementById("inputDeckTitle").value = "";
+      document.getElementById("inputDeckGroup").value = state.scope.group || "";
+      document.getElementById("inputDeckSubgroup").value = state.scope.subgroup || "";
+      document.getElementById("inputJsonArea").value = "";
+      document.getElementById("jsonValidationStatus").innerHTML = '<span class="text-[#8d95a5]">Waiting for JSON input...</span>';
+      document.getElementById("addModal").classList.remove("hidden");
+    }
+
+    function openEditDeckModal() {
+      if (state.scope.type !== "deck") return;
+      const deck = state.decks.find(d => d.id === state.scope.deckId);
+      if (!deck) return;
+      state.editingDeckId = deck.id;
+      document.getElementById("addModalTitle").textContent = "Edit Deck JSON";
+      document.getElementById("inputDeckTitle").value = deck.title || "";
+      document.getElementById("inputDeckGroup").value = deck.group || "";
+      document.getElementById("inputDeckSubgroup").value = deck.subgroup || "";
+      const cleanExport = {
+        title: deck.title,
+        group: deck.group,
+        subgroup: deck.subgroup,
+        cards: (deck.cards || []).map(({ front, back, explanation, hint, condition, subgroup, tags }) => ({
+          front, back, ...(explanation ? { explanation } : {}), ...(hint ? { hint } : {}), ...(condition ? { condition } : {}), ...(subgroup ? { subgroup } : {}), ...(tags?.length ? { tags } : {})
+        }))
+      };
+      document.getElementById("inputJsonArea").value = JSON.stringify(cleanExport, null, 2);
+      validateJsonInput();
+      document.getElementById("addModal").classList.remove("hidden");
+    }
+
+    function closeAddModal() {
+      document.getElementById("addModal").classList.add("hidden");
+    }
+
+    async function pasteJsonFromClipboard() {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) {
+          document.getElementById("inputJsonArea").value = text;
+          validateJsonInput();
+          playTone("step");
+        }
+      } catch (e) {
+        document.getElementById("jsonValidationStatus").innerHTML =
+          '<span class="text-amber-400">Clipboard permission blocked by browser — press Ctrl+V / Cmd+V directly in the box below.</span>';
+      }
+    }
+
+    function loadSampleTemplate() {
+      const sample = {
+        title: "Sample JEE Formula Deck",
+        group: "Physics",
+        subgroup: "Magnetism",
+        cards: [
+          {
+            front: "Magnetic field inside a long straight solenoid with $n$ turns per unit length",
+            back: "$$B = \mu_0 n I$$",
+            explanation: "Derived using Ampere's Circuital Law around a rectangular loop straddling the solenoid wall.",
+            hint: "At the very ends of a long solenoid, the field drops to half.",
+            condition: "Valid well inside the solenoid away from the edges ($B_{\text{end}} = \frac{1}{2}\mu_0 n I$).",
+            subgroup: "Ampere's Law",
+            tags: ["JEE Main", "Magnetism"]
+          }
+        ]
+      };
+      document.getElementById("inputJsonArea").value = JSON.stringify(sample, null, 2);
+      validateJsonInput();
+    }
+
+    function parseDeckPayload(rawText) {
+      const parsed = JSON.parse(rawText);
+      let cardsArray = null;
+      let meta = {};
+
+      if (Array.isArray(parsed)) {
+        cardsArray = parsed;
+      } else if (parsed && typeof parsed === "object" && Array.isArray(parsed.cards)) {
+        cardsArray = parsed.cards;
+        meta = { title: parsed.title, group: parsed.group, subgroup: parsed.subgroup };
+      } else {
+        throw new Error("JSON must be an array of cards [...] or an object with a 'cards' array.");
+      }
+
+      if (!cardsArray.length) throw new Error("The cards array is empty.");
+
+      const normalized = cardsArray.map((item, idx) => {
+        if (!item || typeof item !== "object" || !item.front || !item.back) {
+          throw new Error(`Card #${idx + 1} is missing required 'front' or 'back' fields.`);
+        }
+        return {
+          id: item.id || `card_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+          front: String(item.front),
+          back: String(item.back),
+          explanation: item.explanation ? String(item.explanation) : "",
+          hint: item.hint ? String(item.hint) : "",
+          condition: item.condition ? String(item.condition) : "",
+          subgroup: item.subgroup ? String(item.subgroup) : "",
+          tags: Array.isArray(item.tags) ? item.tags.map(String) : [],
+          starred: Boolean(item.starred)
+        };
+      });
+
+      return { cards: normalized, meta };
+    }
+
+    function validateJsonInput() {
+      const raw = document.getElementById("inputJsonArea").value.trim();
+      const statusEl = document.getElementById("jsonValidationStatus");
+      if (!raw) {
+        statusEl.innerHTML = '<span class="text-[#8d95a5]">Waiting for JSON input...</span>';
+        return null;
+      }
+      try {
+        const res = parseDeckPayload(raw);
+        if (res.meta.title && !document.getElementById("inputDeckTitle").value.trim()) {
+          document.getElementById("inputDeckTitle").value = res.meta.title;
+        }
+        if (res.meta.group && !document.getElementById("inputDeckGroup").value.trim()) {
+          document.getElementById("inputDeckGroup").value = res.meta.group;
+        }
+        if (res.meta.subgroup && !document.getElementById("inputDeckSubgroup").value.trim()) {
+          document.getElementById("inputDeckSubgroup").value = res.meta.subgroup;
+        }
+        statusEl.innerHTML = `<span class="text-emerald-400 font-medium">✓ Valid JSON — ${res.cards.length} flashcard${res.cards.length > 1 ? "s" : ""} ready</span>`;
+        return res;
+      } catch (err) {
+        statusEl.innerHTML = `<span class="text-rose-400">✕ ${escapeHtml(err.message)}</span>`;
+        return null;
+      }
+    }
+
+    async function saveNewDeck() {
+      const validated = validateJsonInput();
+      if (!validated) return;
+
+      const title = document.getElementById("inputDeckTitle").value.trim() || validated.meta.title || "Untitled Deck";
+      const group = document.getElementById("inputDeckGroup").value.trim() || validated.meta.group || "General";
+      const subgroup = document.getElementById("inputDeckSubgroup").value.trim() || validated.meta.subgroup || "General";
+
+      const deckId = state.editingDeckId || `deck_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const deckObj = {
+        id: deckId,
+        title,
+        group,
+        subgroup,
+        createdAt: Date.now(),
+        cards: validated.cards
+      };
+
+      const existingIdx = state.decks.findIndex(d => d.id === deckId);
+      if (existingIdx >= 0) {
+        state.decks[existingIdx] = deckObj;
+      } else {
+        state.decks.push(deckObj);
+      }
+
+      persistLocalDecks();
+      if (!state.isLocalMode && window.__fbSaveDeck && state.user?.uid) {
+        try { await window.__fbSaveDeck(state.user.uid, deckObj); } catch (e) {}
+      }
+
+      closeAddModal();
+      playTone("save");
+      selectScope({ type: "deck", deckId });
+    }
+
+    function exportActiveDeckJSON() {
+      if (state.scope.type !== "deck") return;
+      const deck = state.decks.find(d => d.id === state.scope.deckId);
+      if (!deck) return;
+      const blob = new Blob([JSON.stringify(deck, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${(deck.title || "deck").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function openSettingsModal() {
+      state.capturingAction = null;
+      updateKeybindUI();
+      document.getElementById("settingsModal").classList.remove("hidden");
+    }
+
+    function closeSettingsModal() {
+      state.capturingAction = null;
+      document.getElementById("settingsModal").classList.add("hidden");
+    }
+
+    function startKeyCapture(action) {
+      state.capturingAction = action;
+      updateKeybindUI();
+      const btn = document.getElementById(`bindBtn_${action}`);
+      if (btn) {
+        btn.textContent = "PRESS KEY...";
+        btn.classList.add("border-amber-400", "bg-amber-500/20");
+      }
+    }
+
+    function resetKeybindings() {
+      state.keybinds = { ...DEFAULT_KEYBINDS };
+      state.capturingAction = null;
+      savePreferences();
+      playTone("step");
+    }
+
+    function toggleSoundEffects() {
+      state.soundEnabled = !state.soundEnabled;
+      savePreferences();
+      if (state.soundEnabled) playTone("save");
+    }
+
+    function openFormatModal() {
+      document.getElementById("formatMdPreview").textContent = FORMAT_MD_CONTENT;
+      document.getElementById("formatModal").classList.remove("hidden");
+    }
+
+    function closeFormatModal() {
+      document.getElementById("formatModal").classList.add("hidden");
+    }
+
+    function downloadFormatMd() {
+      const blob = new Blob([FORMAT_MD_CONTENT], { type: "text/markdown" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "format.md";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function toggleSidebar() {
+      const sb = document.getElementById("sidebar");
+      sb.classList.toggle("hidden");
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (state.capturingAction) {
+        e.preventDefault();
+        if (e.key !== "Escape") {
+          state.keybinds[state.capturingAction] = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+          savePreferences();
+          playTone("save");
+        }
+        state.capturingAction = null;
+        updateKeybindUI();
+        return;
+      }
+
+      const tag = document.activeElement?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (!document.getElementById("addModal").classList.contains("hidden")) return;
+      if (!document.getElementById("settingsModal").classList.contains("hidden")) return;
+      if (!document.getElementById("formatModal").classList.contains("hidden")) return;
+      if (!document.getElementById("authScreen").classList.contains("hidden")) return;
+
+      const pressed = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+
+      if (pressed === state.keybinds.flip) {
+        e.preventDefault();
+        flipCard();
+      } else if (pressed === state.keybinds.next || e.key === "ArrowRight") {
+        e.preventDefault();
+        nextCard();
+      } else if (pressed === state.keybinds.prev || e.key === "ArrowLeft") {
+        e.preventDefault();
+        prevCard();
+      } else if (pressed === state.keybinds.hint) {
+        e.preventDefault();
+        toggleHint();
+      } else if (pressed === state.keybinds.star) {
+        e.preventDefault();
+        toggleCurrentStar();
+      }
+    });
+
+    loadPreferences();
+  </script>
+
+  <!-- FIREBASE MODULE -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      onAuthStateChanged,
+      signOut
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      setDoc,
+      getDocs,
+      deleteDoc
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDjr-3V0dBoUUv4ihFMwtcBbQixzXp8pVQ",
+      authDomain: "jee-cards.firebaseapp.com",
+      projectId: "jee-cards",
+      storageBucket: "jee-cards.firebasestorage.app",
+      messagingSenderId: "631106715527",
+      appId: "1:631106715527:web:1c14cee3612a95552b1d22",
+      measurementId: "G-SBLMCEGJJP"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    function toAuthEmail(rawInput) {
+      const cleaned = rawInput.trim().toLowerCase();
+      if (cleaned.includes("@")) return cleaned;
+      return `${cleaned.replace(/[^a-z0-9._-]/g, "_")}@jeecards.local`;
+    }
+
+    window.__fbSaveDeck = async (uid, deck) => {
+      await setDoc(doc(db, "users", uid, "decks", deck.id), deck);
+    };
+
+    window.__fbDeleteDeck = async (uid, deckId) => {
+      await deleteDoc(doc(db, "users", uid, "decks", deckId));
+    };
+
+    window.handleAuthSubmit = async (e) => {
+      e.preventDefault();
+      const rawUser = document.getElementById("authUsername").value.trim();
+      const pass = document.getElementById("authPassword").value;
+      const email = toAuthEmail(rawUser);
+      const btn = document.getElementById("authSubmitBtn");
+      btn.disabled = true;
+      btn.textContent = "Connecting...";
+
+      try {
+        if (state.authTab === "signup") {
+          await createUserWithEmailAndPassword(auth, email, pass);
+        } else {
+          await signInWithEmailAndPassword(auth, email, pass);
+        }
+      } catch (err) {
+        let friendly = err.message || "Authentication failed.";
+        if (err.code === "auth/operation-not-allowed") {
+          friendly = "Enable Email/Password sign-in in Firebase Console, or click 'Continue in Local Mode' below.";
+        } else if (err.code === "auth/invalid-credential" || err.code === "auth/wrong-password" || err.code === "auth/user-not-found") {
+          friendly = "Invalid username/email or password. Switch to 'Create Account' if this is a new user.";
+        } else if (err.code === "auth/email-already-in-use") {
+          friendly = "That username/email already exists. Switch to 'Sign In'.";
+        }
+        showAuthError(friendly);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = state.authTab === "signin" ? "Sign In to Workspace" : "Create Account";
+      }
+    };
+
+    window.handleSignOut = async () => {
+      if (state.isLocalMode) {
+        state.isLocalMode = false;
+        state.user = null;
+        document.getElementById("appShell").classList.add("hidden");
+        document.getElementById("authScreen").classList.remove("hidden");
+        return;
+      }
+      await signOut(auth);
+    };
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        if (!state.isLocalMode) {
+          document.getElementById("appShell").classList.add("hidden");
+          document.getElementById("authScreen").classList.remove("hidden");
+        }
+        return;
+      }
+
+      state.isLocalMode = false;
+      state.user = user;
+      const displayLabel = user.email?.endsWith("@jeecards.local")
+        ? user.email.replace("@jeecards.local", "")
+        : (user.email || "user");
+
+      document.getElementById("userDisplayLabel").textContent = displayLabel;
+      document.getElementById("syncBadge").innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Cloud Synced';
+      document.getElementById("syncBadge").className = "text-[11px] text-emerald-400/90 flex items-center gap-1";
+      document.getElementById("authScreen").classList.add("hidden");
+      document.getElementById("appShell").classList.remove("hidden");
+
+      try {
+        const snap = await getDocs(collection(db, "users", user.uid, "decks"));
+        const loaded = [];
+        snap.forEach(d => loaded.push(d.data()));
+        if (loaded.length > 0) {
+          state.decks = loaded;
+        } else {
+          state.decks = JSON.parse(JSON.stringify(STARTER_DECKS));
+          for (const d of state.decks) {
+            await setDoc(doc(db, "users", user.uid, "decks", d.id), d);
+          }
+        }
+        persistLocalDecks();
+      } catch (err) {
+        state.decks = loadLocalDecks();
+      }
+
+      selectScope({ type: "all" });
+    });
+  </script>
+</body>
+</html>
